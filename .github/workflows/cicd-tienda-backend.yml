@@ -1,38 +1,40 @@
-name: CI/CD Tienda Perritos - Backend
+[cite_start]name: CI/CD Tienda Perritos - Backend [cite: 31]
 
 on:
   push:
-    branches: [ "main" ]
+    [cite_start]branches: [ "main" ] [cite: 61]
     paths:
-      - "backend/**"
+      - [cite_start]"backend/**" [cite: 39]
 
 jobs:
   build-push-deploy-backend:
     runs-on: ubuntu-latest
 
     steps:
-    - name: Checkout código
-      uses: actions/checkout@v3
+    - [cite_start]name: Checkout código [cite: 41]
+      uses: actions/checkout@v4
 
-    - name: Configurar credenciales AWS
+    - [cite_start]name: Configurar credenciales AWS [cite: 42]
       uses: aws-actions/configure-aws-credentials@v4
       with:
-        aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-        aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-        aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
-        aws-region: ${{ secrets.AWS_REGION }}
+        [cite_start]aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }} [cite: 33]
+        [cite_start]aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }} [cite: 33]
+        [cite_start]aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }} [cite: 33]
+        [cite_start]aws-region: ${{ secrets.AWS_REGION }} [cite: 33]
 
-    - name: Login en Amazon ECR (runner)
-      uses: aws-actions/amazon-ecr-login@v1
+    - [cite_start]name: Login en Amazon ECR [cite: 43]
+      id: login-ecr
+      uses: aws-actions/amazon-ecr-login@v2
 
-    - name: Build imagen Backend y push a ECR
+    - [cite_start]name: Build & Push imagen Backend a ECR [cite: 44, 45]
+      env:
+        ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
       run: |
-        cd backend
-        docker build -t tienda-backend .
-        docker tag tienda-backend:latest ${{ secrets.ECR_REPO_URL_BACKEND }}:latest
-        docker push ${{ secrets.ECR_REPO_URL_BACKEND }}:latest
+        cd backend [cite: 31]
+        docker build -t $ECR_REGISTRY/tienda-backend:latest . [cite: 44]
+        docker push $ECR_REGISTRY/tienda-backend:latest [cite: 45]
 
-    - name: Desplegar Backend vía SSM
+    - [cite_start]name: Desplegar Backend vía SSM [cite: 46, 47]
       run: |
         aws ssm send-command \
           --instance-ids ${{ secrets.EC2_BACKEND_INSTANCE_ID }} \
@@ -40,10 +42,11 @@ jobs:
           --comment "Actualizar tienda-backend desde ECR" \
           --parameters '{"commands":[
             "set -e",
-            "aws ecr get-login-password --region '${{ secrets.AWS_REGION }}' | docker login --username AWS --password-stdin ${{ secrets.ECR_REGISTRY }}",
-            "docker pull ${{ secrets.ECR_REPO_URL_BACKEND }}:latest",
+            "aws ecr get-login-password --region ${{ secrets.AWS_REGION }} | docker login --username AWS --password-stdin ${{ steps.login-ecr.outputs.registry }}",
+            "docker pull ${{ steps.login-ecr.outputs.registry }}/tienda-backend:latest",
             "docker stop tienda-backend || true",
             "docker rm tienda-backend || true",
-            "docker run -d --name tienda-backend -p 3001:3001 ${{ secrets.ECR_REPO_URL_BACKEND }}:latest"
+            "docker run -d --name tienda-backend -p 3001:3001 ${{ steps.login-ecr.outputs.registry }}/tienda-backend:latest"
           ]}' \
+          --region ${{ secrets.AWS_REGION }} \
           --output text
